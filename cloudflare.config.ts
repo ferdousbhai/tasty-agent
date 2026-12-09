@@ -1,6 +1,6 @@
 import { bindings, defineConfig, exports } from 'cf/config'
 
-// Secrets (set with `npx cf workers secrets put <NAME>`, or in the dashboard):
+// Secrets (set with `npx cf workers secrets update <NAME> --worker tasty-agent --text <value>`, or in the dashboard):
 //   TASTYTRADE_CLIENT_SECRET, TASTYTRADE_REFRESH_TOKEN, MCP_BEARER_TOKEN
 // Optional: TASTYTRADE_ACCOUNT_ID (required when the grant exposes several accounts).
 export default defineConfig({
