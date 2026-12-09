@@ -27,8 +27,7 @@
     "./tastytrade": "./dist/tastytrade/index.js"
   },
   "files": [
-    "dist",
-    "!dist/**/*.test.*"
+    "dist"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -41,25 +40,19 @@
     "workers-builds:build": "npm ci && npm run check && npm test && cf build"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.2.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "decimal.js": "^10.6.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.0-beta.sha-ad79608dd",
-    "@types/node": "^26.6.4",
-    "cf": "1.0.0-beta.12",
-    "typescript": "^6.0.2",
-    "vite": "^8.3.2",
-    "vitest": "^5.0.3"
+    "@cloudflare/vite-plugin": "^2.0.1",
+    "@types/node": "^26.6.11",
+    "cf": "^1.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
-    "esbuild@0.28.1": true,
-    "workerd@1.20261001.1": true,
-    "workerd@1.20260930.2": true,
-    "workerd@1.20260926.1": true
-  },
-  "overrides": {
-    "undici@7.29.0": "7.29.1"
+    "workerd@1.20261207.1": true
   }
 }
