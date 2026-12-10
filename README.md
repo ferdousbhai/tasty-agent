@@ -1,7 +1,7 @@
 # tasty-agent: A TastyTrade MCP Server
 [![Trust Score](https://archestra.ai/mcp-catalog/api/badge/quality/ferdousbhai/tasty-agent)](https://archestra.ai/mcp-catalog/ferdousbhai__tasty-agent)
 
-A Model Context Protocol server for TastyTrade brokerage accounts. Enables LLMs to monitor portfolios, analyze positions, and execute trades. Features automated IV analysis prompts and compact tool output.
+A Model Context Protocol server for Tastytrade brokerage accounts: portfolio balances and positions, market data, option Greeks, watchlists, and quote-priced orders.
 
 Written in TypeScript against the Tastytrade REST API and DXLink directly (no SDK). The same code runs locally over stdio (`npx tasty-agent`) or as a remote MCP server on Cloudflare Workers.
 
@@ -27,7 +27,7 @@ Any MCP client that speaks Streamable HTTP can use the same address. The public 
 
 **OAuth Setup**:
 1. Create an OAuth app at https://my.tastytrade.com/app.html#/manage/api-access/oauth-applications
-2. Check all scopes, save your client ID and client secret
+2. Check all scopes and save your client secret
 3. Create a "New Personal OAuth Grant" in your OAuth app settings (check all scopes)
 4. Copy the generated refresh token
 5. Configure the MCP server with your credentials (see Usage below)
@@ -46,38 +46,37 @@ Any MCP client that speaks Streamable HTTP can use the same address. The public 
 - **`account_overview(include=["balances","positions"])`** - Account balances (including net liquidating value) and open positions.
 
 ### Market Data & Research
-- **`get_quotes(instruments)`** - Live bid/ask/mid quotes for stocks, options, futures, and indices (indices without a two-sided market report their last price)
-- **`get_greeks(options, timeout=10.0)`** - Greeks (delta, gamma, theta, vega, rho) for equity and futures options via DXLink streaming (up to 100 contracts, timeout at most 30s)
-- **`get_market_metrics(symbols)`** - IV rank, percentile, beta, liquidity for multiple symbols
-- **`market_status(exchanges=['Equity'])`** - Market hours, status, holidays, and current NYC time ('Equity', 'CME', 'CFE', 'Smalls')
-- **`search_symbols(symbol, limit=10)`** - Search for symbols by name/ticker
+- **`get_quotes(instruments)`** - Live bid/ask/mid quotes for stocks, options, futures, and indices (indices without a two-sided market report their last price).
+- **`get_greeks(options, timeout=10)`** - IV and Greeks (delta, gamma, theta, vega, rho) for equity and futures options via DXLink streaming (up to 100 contracts, timeout at most 30s).
+- **`get_market_metrics(symbols)`** - IV/HV, IV rank and percentile (0-1), beta, liquidity, valuation, dividends, and earnings for one or more symbols.
+- **`market_status(exchanges=["Equity"])`** - Market hours, status, holidays, and current NYC time (`"Equity"`, `"CME"`, `"CFE"`, `"Smalls"`).
+- **`search_symbols(symbol, limit=10)`** - Search symbols by ticker or name.
 
 ### History
-- **`get_history(type, days=None, underlying_symbol=None, transaction_type=None, page_offset=0, limit=25)`** - Transaction history (`type="transactions"`, default 90 days) or order history (`type="orders"`, default 7 days). Paginated — use `page_offset` and `limit` for large result sets. Filter transactions by `"Trade"` or `"Money Movement"`.
+- **`get_history(type, days?, underlying_symbol?, transaction_type?, page_offset=0, limit=25)`** - Transaction history (`type="transactions"`, default 90 days) or order history (`type="orders"`, default 7 days), paginated with `page_offset` and `limit`. Filter transactions by `"Trade"` or `"Money Movement"`.
 
 ### Order Management
-- **`place_order(legs, target_value=None, time_in_force="Day", dry_run=false)`** - Place multi-leg orders with quote-derived mid pricing only. The tool fetches live quotes for the exact resolved instruments, computes the signed net mid, validates the final limit against bid/ask guardrails, and optionally sizes quantity from `target_value`.
+- **`place_order(legs, target_value?, time_in_force="Day", dry_run=false)`** - Place multi-leg orders with quote-derived mid pricing only. The tool fetches live quotes for the exact resolved instruments, computes the signed net mid, validates the final limit against bid/ask guardrails, and optionally sizes quantity from `target_value`.
   - `quantity` is the actual share/contract count. `target_value=50000` sizes an equity or equity-option order from quote-derived pricing; omit `quantity` for single-leg target-value orders. For multi-leg spreads with `target_value`, use `quantity` only to express the leg ratio, such as 1:1 or 2:1.
   - Order prices are aligned to the broker's valid tick grid before submission. If tick-size data is unavailable, the tool fails before placement instead of submitting an invalid price increment.
   - Every order is sent to the broker as a dry run first. Any dry-run warning refuses the order; `dry_run=true` returns the preview and marks such an order `blocked`.
-  - If the broker does not answer a submission (timeout or 5xx), the tool reports an unknown outcome and never retries; check `list_orders` before placing again. Cancels and watchlist changes are handled the same way.
+  - If the broker does not answer a submission (network failure, timeout, or 5xx), the tool reports an unknown outcome and never retries; check `list_orders` before placing again. Replacements, cancels, and watchlist changes are handled the same way.
   - Equities and options use `Buy to Open`, `Buy to Close`, `Sell to Open`, or `Sell to Close`; futures use `Buy` or `Sell`.
 - **`replace_order(order_id)`** - Reprice an existing live order at the current quote-derived mid (dry-run checked the same way).
 - **`cancel_order(order_id)`** - Cancel an order.
 - **`list_orders()`** - Get all live orders.
-- Tool outputs are compact: quote tables include actionable bid/ask/mid/size fields; order results include compact order, buying-power, fee, warning, pricing, and sizing summaries.
 
 ### Watchlist Management
-- **`watchlist(action, ...)`** - Unified watchlist management:
-  - `action="list"` - No `name` returns compact watchlist metadata (`name`, `group`, `symbol_count`); with `name`, returns compact symbol entries.
-  - `action="add"` - Add symbols to a watchlist (creates if doesn't exist)
-  - `action="remove"` - Remove symbols from a watchlist
-  - `action="delete"` - Delete a watchlist
+- **`watchlist(action, watchlist_type="private", name?, symbols?)`** - Read public or private watchlists, and modify private watchlists (default `name="main"`):
+  - `action="list"` - Without `name`, returns metadata (`name`, `group`, `symbol_count`); with `name`, returns symbol entries.
+  - `action="add"` - Add symbols to a private watchlist (creates it if missing).
+  - `action="remove"` - Remove symbols from a private watchlist.
+  - `action="delete"` - Delete a private watchlist.
 
 ### MCP Prompts
-- **IV Rank Analysis** - Automated prompt to analyze IV rank extremes across positions and watchlists for entry/exit opportunities
+- **`analyze_iv_opportunities`** (IV Rank Analysis) - Analyze IV rank extremes and liquidity across open positions and watchlists.
 
-All broker requests, including token refreshes, share one two-requests-per-second gate (per process locally, one Durable Object on Cloudflare).
+Tool outputs are compact: quote tables return bid/ask/mid/size fields (or last price for indices), and order results return order, buying-power, fee, warning, pricing, and sizing summaries. All broker requests, including token refreshes, share one two-requests-per-second gate (per process locally, one Durable Object on Cloudflare).
 
 ## Usage
 
@@ -144,14 +143,14 @@ import { createTastytradeClient, IntervalGate, collectFeedEvents } from 'tasty-a
 "Get my account balances and current positions"
 "What's my net liquidating value?"
 "Get real-time quotes for SPY and AAPL"
-"Get quotes for a TQQQ call at strike 100 expiring YYYY-MM-DD" (use a concrete listed expiration)
-"Get Greeks for an AAPL put at strike 150 expiring YYYY-MM-DD" (use a concrete listed expiration)
-"Get Greeks for an /ES call at strike 5800 expiring YYYY-MM-DD" (use a concrete listed expiration)
+"Get quotes for a TQQQ call at strike 100 expiring YYYY-MM-DD"
+"Get Greeks for an AAPL put at strike 150 expiring YYYY-MM-DD"
+"Get Greeks for an /ES call at strike 5800 expiring YYYY-MM-DD"
 "Buy to open 100 AAPL shares at mid"
-"Buy to open 17 TQQQ calls at strike 100 expiring YYYY-MM-DD" (use a concrete listed expiration)
-"Buy $50K of TSLA calls at strike 300 expiring YYYY-MM-DD" (use a concrete listed expiration)
-"Place an AAPL 150/155 call spread expiring YYYY-MM-DD" (use a concrete listed expiration)
-"Buy one /ES-CONTRACT future at mid" (use a concrete active contract symbol)
+"Buy to open 17 TQQQ calls at strike 100 expiring YYYY-MM-DD"
+"Buy $50K of TSLA calls at strike 300 expiring YYYY-MM-DD"
+"Place an AAPL 150/155 call spread expiring YYYY-MM-DD"
+"Buy one /ES-CONTRACT future at mid"
 "Reprice order 12345 at mid"
 "Cancel order 12345"
 "Show my live orders"

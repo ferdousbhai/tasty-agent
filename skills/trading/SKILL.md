@@ -1,37 +1,34 @@
 ---
 name: trading
-description: "Manage TastyTrade brokerage accounts — monitor portfolios, analyze options with Greeks, place and manage multi-leg orders, and read real-time market data. Use when the user asks about account balances, positions, options chains, IV rank, order placement, watchlists, or market status."
+description: "Manage TastyTrade brokerage accounts: monitor portfolios, analyze options with Greeks, place and manage multi-leg orders, and read market data. Use when the user asks about account balances, positions, options chains, IV rank, order placement, watchlists, or market status."
 ---
 
 # TastyTrade Trading
 
-Interact with TastyTrade brokerage accounts via the tasty-agent MCP server. Covers portfolio monitoring, market data, options analysis, and order management.
+Use the `tasty-agent` MCP server to read TastyTrade account and market data, manage watchlists, and place or manage orders.
 
 ## Workflow
 
-1. **Check market status** — call `market_status` to confirm the relevant exchange is open before placing orders or fetching live quotes.
-2. **Review account state** — use `account_overview` with `include=["balances","positions"]` to see net liquidating value and current holdings.
-3. **Research** — gather data with the appropriate tool:
-   - `get_quotes` for real-time stock/option/futures/index quotes
-   - `get_greeks` for delta, gamma, theta, vega, rho on specific option contracts (streamed via DXLink)
-   - `get_market_metrics` for IV rank, IV percentile, beta, and liquidity across symbols
+1. Call `market_status` to check whether the relevant exchange is open before placing orders or streaming Greeks.
+2. Call `account_overview` (default `include=["balances","positions"]`) for net liquidating value, balances, and open positions.
+3. Gather market data with the relevant tool:
+   - `get_quotes` for stock, option, futures, and index quotes (REST; works outside market hours)
+   - `get_greeks` for IV and delta, gamma, theta, vega, rho on option contracts (up to 100 contracts, streamed via DXLink)
+   - `get_market_metrics` for IV rank/percentile, beta, liquidity, valuation, dividends, and earnings
    - `search_symbols` to look up tickers by name
-4. **Plan the trade** — verify positions with `account_overview`, check Greeks for risk, and confirm the user's intent before proceeding.
-5. **Execute** — use `place_order` for new orders, `replace_order` to reprice existing live orders at the current mid, or `cancel_order` to cancel. Always require explicit user confirmation before placing.
-6. **Track** — use `get_history` for transaction or order history, `list_orders` for live orders, and `watchlist` to manage symbol lists.
+4. Verify open positions with `account_overview`, check Greeks for risk, and confirm the trade details with the user before acting.
+5. Execute with `place_order`, `replace_order(order_id)` (reprices a live order at the current mid), or `cancel_order(order_id)`.
+6. Track state with `list_orders`, `get_history`, and `watchlist`.
 
 ## Key Rules
 
-- Never place orders without explicit user confirmation.
-- Equity and option legs use `Buy to Open`, `Buy to Close`, `Sell to Open`, `Sell to Close`; futures use `Buy` or `Sell`.
-- `place_order` always uses quote-derived mid pricing; do not pass raw prices.
-- `place_order` aligns prices to the broker's valid tick grid; do not retry unchanged if tick-size data is unavailable.
-- Every order is dry-run at the broker first. If the dry run returns any warning, the order is refused; report the warning to the user rather than retrying. `dry_run=true` previews and marks such orders as `blocked`.
-- An "outcome unknown" error means the broker may have applied the change (an order, cancel, or watchlist edit) without answering. Check `list_orders` or the watchlist before trying again.
-- `quantity` is the actual share/contract count. For dollar-budget orders, pass top-level `target_value` and omit `quantity` for single-leg orders. For multi-leg spreads with `target_value`, use `quantity` only to express the leg ratio, such as 1:1 or 2:1.
-- For replacing an order, call `replace_order(order_id)` to reprice at current mid.
-- Do not use underlying stock quotes as option order prices. `place_order` resolves the exact instrument quote and validates the signed net limit against the current bid/ask market.
-- Tool outputs are intentionally compact; use the returned bid/ask/mid, sizing, warnings, and order summaries rather than expecting full SDK dumps.
-- Supported time-in-force values: `Day`, `GTC`, `Ext`, `Ext Overnight`, `GTC Ext`, `GTC Ext Overnight`, `IOC`.
-- Use `get_history(type="transactions")` for trade/money history (default 90 days) and `type="orders"` for order history (default 7 days). Paginate with `page_offset` and `limit`.
-- `watchlist(action="list")` without a name returns watchlist metadata only. Call it again with `name` to fetch symbols for a specific watchlist.
+- Never place, replace, or cancel orders without explicit user confirmation.
+- Equity and option legs use `Buy to Open`, `Buy to Close`, `Sell to Open`, or `Sell to Close`; futures use `Buy` or `Sell`.
+- `place_order` accepts no manual limit price: it resolves live quotes for each leg, prices at tick-aligned net mid, and fails if tick-size data is unavailable (do not retry unchanged).
+- Every placement and replacement runs a broker dry run first and is refused if the dry run returns any warning; report the warning instead of retrying. On `place_order`, `dry_run=true` previews and marks such orders `blocked`.
+- An "outcome unknown" error means the broker may have applied the change (an order, replacement, cancel, or watchlist edit) without answering. Check `list_orders` or the watchlist before trying again.
+- `quantity` is the actual share/contract count. For dollar-budget orders (equities and equity options only), pass top-level `target_value` and omit `quantity` for single-leg orders; for multi-leg spreads with `target_value`, use `quantity` only for the leg ratio (e.g. 1:1 or 2:1).
+- Supported `time_in_force` values: `Day`, `GTC`, `Ext`, `Ext Overnight`, `GTC Ext`, `GTC Ext Overnight`, `IOC`.
+- Use `get_history(type="transactions")` for trade/money history (default 90 days) and `type="orders"` for order history (default 7 days), paginated with `page_offset` and `limit`.
+- `watchlist(action="list")` without `name` returns metadata only; call it again with `name` to fetch a watchlist's symbols.
+- Tool outputs return compact projections (bid/ask/mid, sizing, warnings, order summaries), not raw API payloads.
