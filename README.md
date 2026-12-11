@@ -19,9 +19,11 @@ tasty-agent gives your agent your tastytrade account and leaves the judgement to
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
+codex mcp add spicytrade --url https://spicy.trade/mcp
+agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Any MCP client that speaks Streamable HTTP can use the same address. The public tier needs no account and no install. Nothing it returns, the brief included, is investment advice.
+Any MCP client that speaks Streamable HTTP can use the same address. The public tier needs no account and no install; for guarded brokerage access through your own keyring, follow [spicy.trade/connect](https://spicy.trade/connect) (installs the local `spicytrade` CLI and workspace skill for Claude Code, Codex, or Antigravity). Nothing it returns, the brief included, is investment advice.
 
 ## Authentication
 
