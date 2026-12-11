@@ -5,17 +5,9 @@ A Model Context Protocol server for Tastytrade brokerage accounts: portfolio bal
 
 Written in TypeScript against the Tastytrade REST API and DXLink directly (no SDK). The same code runs locally over stdio (`npx tasty-agent`) or as a remote MCP server on Cloudflare Workers.
 
-> **v7 is a rewrite.** The Python package (`uvx tasty-agent`, 6.x) is replaced by the npm package, and the Modal deployment by Cloudflare Workers. Tool names are unchanged. What differs from 6.x:
-> - `get_quotes` no longer takes `timeout`: quotes come from REST market data, so they also answer outside market hours.
-> - `get_greeks` accepts at most 100 contracts and a `timeout` of at most 30 seconds.
-> - Orders and replacements are refused when the broker's dry run returns any warning.
-> - A cancel, order, or watchlist change the broker may have applied without answering reports an unknown outcome instead of failing.
-> - Prices are rounded with the broker's tick schedules read as upper bounds (e.g. sub-penny below $1, a cent from $1), and futures options can now be priced.
-> - The `GTD` time-in-force and the local SSE/HTTP transports are gone; a blank `TASTYTRADE_ACCOUNT_ID` counts as unset.
-
 ## Trading options?
 
-tasty-agent gives your agent your tastytrade account and leaves the judgement to it. [spicytrade](https://spicy.trade) is the hosted version with guard rails, built on this client: a public market table with IV rank and term structure, a catalyst calendar and a daily options brief, and for signed-in members, orders limited to defined-risk trades that pass tastytrade's dry run. Try the market data and the brief first:
+tasty-agent gives your agent your tastytrade account and leaves the judgement to it. **[spicy.trade](https://spicy.trade)** is the hosted version with guard rails, built on this client: a public market table with IV rank and term structure, a catalyst calendar and a daily options brief, and for signed-in members, orders limited to defined-risk trades that pass tastytrade's dry run. Try the market data and the brief first:
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
@@ -24,6 +16,14 @@ agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
 Any MCP client that speaks Streamable HTTP can use the same address. The public tier needs no account and no install; for guarded brokerage access through your own keyring, follow [spicy.trade/connect](https://spicy.trade/connect) (installs the local `spicytrade` CLI and workspace skill for Claude Code, Codex, or Antigravity). Nothing it returns, the brief included, is investment advice.
+
+> **v7 is a rewrite.** The Python package (`uvx tasty-agent`, 6.x) is replaced by the npm package, and the Modal deployment by Cloudflare Workers. Tool names are unchanged. What differs from 6.x:
+> - `get_quotes` no longer takes `timeout`: quotes come from REST market data, so they also answer outside market hours.
+> - `get_greeks` accepts at most 100 contracts and a `timeout` of at most 30 seconds.
+> - Orders and replacements are refused when the broker's dry run returns any warning.
+> - A cancel, order, or watchlist change the broker may have applied without answering reports an unknown outcome instead of failing.
+> - Prices are rounded with the broker's tick schedules read as upper bounds (e.g. sub-penny below $1, a cent from $1), and futures options can now be priced.
+> - The `GTD` time-in-force and the local SSE/HTTP transports are gone; a blank `TASTYTRADE_ACCOUNT_ID` counts as unset.
 
 ## Authentication
 
@@ -137,7 +137,7 @@ The REST client, rate gate, tick-size rules, and DXLink feed have no MCP depende
 import { createTastytradeClient, IntervalGate, collectFeedEvents } from 'tasty-agent/tastytrade'
 ```
 
-`createTastytradeClient` authenticates with either an OAuth grant it refreshes itself (`clientSecret` / `refreshToken`, each a string or an async getter read only when a token is minted) or a caller-minted `accessToken`, which is never refreshed or retried. Every request, including token refreshes, goes through the `gate` you pass. `request(path, { raw: true })` returns the whole response body (with `pagination`), and `signal` aborts a request early. A mutation that fails without a definite answer raises `TastytradeOutcomeUnknownError`. spicytrade uses this client for its own transport.
+`createTastytradeClient` authenticates with either an OAuth grant it refreshes itself (`clientSecret` / `refreshToken`, each a string or an async getter read only when a token is minted) or a caller-minted `accessToken`, which is never refreshed or retried. Every request, including token refreshes, goes through the `gate` you pass. `request(path, { raw: true })` returns the whole response body (with `pagination`), and `signal` aborts a request early. A mutation that fails without a definite answer raises `TastytradeOutcomeUnknownError`. [spicy.trade](https://spicy.trade) uses this client for its own transport.
 
 ## Examples
 
