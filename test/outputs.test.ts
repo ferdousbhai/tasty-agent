@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { accountHistory, compactOrder, compactPosition, HistoryInput } from '../src/account.js'
+import { accountHistory, accountOverview, compactOrder, compactPosition, HistoryInput } from '../src/account.js'
 import { toTable, toolXml } from '../src/compact.js'
-import { compactGreeks, compactMarketMetric, compactQuote, exchangesForSymbols, legQuote, marketStatus, nextOpenTime } from '../src/market.js'
+import {
+  compactGreeks,
+  compactMarketMetric,
+  compactQuote,
+  exchangesForSymbols,
+  GreeksInput,
+  legQuote,
+  marketStatus,
+  nextOpenTime,
+  SearchInput,
+  searchSymbols,
+} from '../src/market.js'
 import { compactWatchlist, manageWatchlist, WatchlistInput } from '../src/watchlists.js'
 import { equity, fakeBroker, parseToolXml } from './fake-client.js'
 
@@ -104,6 +115,83 @@ describe('compact output', () => {
     expect(HistoryInput.safeParse({ type: 'orders', transaction_type: 'Trade' }).error?.issues[0]?.message).toBe(
       'transaction_type is only valid for transaction history',
     )
+  })
+
+  it('preserves full transaction descriptions without truncating', async () => {
+    const description =
+      'Assigned 2 contracts of AAPL 260116C00200000 due to early exercise notice with corporate action adjustment memo'
+    expect(description.length).toBeGreaterThan(80)
+    const { broker } = fakeBroker((call) =>
+      call.path.endsWith('/transactions')
+        ? { items: [{ 'transaction-date': '2026-01-16', 'transaction-type': 'Trade', symbol: 'AAPL', description }] }
+        : undefined,
+    )
+    const table = await accountHistory(broker, { type: 'transactions', page_offset: 0, limit: 25 })
+    expect(table).toContain(description)
+  })
+
+  it('paginates positions across all pages in account_overview', async () => {
+    const { broker, client } = fakeBroker((call) => {
+      if (call.path === '/accounts/5WT00001/positions') {
+        expect(call.raw).toBe(true)
+        const page = Number(call.query?.['page-offset'] ?? 0)
+        return {
+          data: {
+            items:
+              page === 0
+                ? [{ symbol: 'AAPL', 'instrument-type': 'Equity', 'underlying-symbol': 'AAPL', quantity: 10 }]
+                : [{ symbol: 'MSFT', 'instrument-type': 'Equity', 'underlying-symbol': 'MSFT', quantity: 5 }],
+          },
+          pagination: { 'per-page': 200, 'page-offset': page, 'total-pages': 2, 'total-items': 2 },
+        }
+      }
+      return undefined
+    })
+    const overview = await accountOverview(broker, { include: ['positions'] })
+    expect(overview.positions).toEqual([
+      { symbol: 'AAPL', type: 'Equity', underlying: 'AAPL', qty: '10' },
+      { symbol: 'MSFT', type: 'Equity', underlying: 'MSFT', qty: '5' },
+    ])
+    expect(
+      client.calls.filter((call) => call.path === '/accounts/5WT00001/positions').map((call) => call.query),
+    ).toEqual([
+      { 'per-page': 200, 'include-marks': true, 'page-offset': 0 },
+      { 'per-page': 200, 'include-marks': true, 'page-offset': 1 },
+    ])
+  })
+
+  it('accepts more than 100 option contracts in get_greeks input', () => {
+    const options = Array.from({ length: 125 }, (_, index) => ({
+      symbol: 'SPY',
+      option_type: 'C' as const,
+      strike_price: 400 + index,
+      expiration_date: '2026-12-18',
+    }))
+    expect(GreeksInput.safeParse({ options }).success).toBe(true)
+  })
+
+  it('returns all symbol search matches by default and notes truncation when limit caps results', async () => {
+    const matches = Array.from({ length: 12 }, (_, index) => ({
+      symbol: `SYM${index + 1}`,
+      description: `Company ${index + 1}`,
+    }))
+    const { broker } = fakeBroker((call) => (call.path === '/symbols/search/SYM' ? { items: matches } : undefined))
+
+    const parsedDefault = SearchInput.parse({ symbol: 'SYM' })
+    expect(parsedDefault.limit).toBeUndefined()
+    const all = await searchSymbols(broker, parsedDefault)
+    expect(all).toContain('SYM1')
+    expect(all).toContain('SYM12')
+    expect(all).not.toContain('showing')
+
+    const capped = await searchSymbols(broker, SearchInput.parse({ symbol: 'SYM', limit: 3 }))
+    expect(capped).toContain('SYM3')
+    expect(capped).not.toContain('SYM4')
+    expect(capped).toContain('(showing 3 of 12 matches)')
+
+    const uncapped = await searchSymbols(broker, SearchInput.parse({ symbol: 'SYM', limit: 12 }))
+    expect(uncapped).toContain('SYM12')
+    expect(uncapped).not.toContain('showing')
   })
 })
 

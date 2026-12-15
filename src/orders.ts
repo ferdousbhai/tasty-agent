@@ -7,7 +7,7 @@ import { compactRow, decimalText, signedMoneyRow, toTable, type Row } from './co
 import { OrderLegSchema, resolveInstrumentKind, type ResolvedLeg } from './instruments.js'
 import { fetchQuoteRows, legQuote } from './market.js'
 import { buildOrderMarket, formatOrderMarket, quantityGcd, resolveOrderPrice, sizeOrder } from './pricing.js'
-import { requestItems } from './tastytrade/client.js'
+import { requestAllItems } from './tastytrade/client.js'
 import { errorMessage, TastytradeOutcomeUnknownError } from './tastytrade/errors.js'
 import { brokerMessageText, jsonObject, jsonObjects, jsonText, type JsonObject, type JsonValue } from './tastytrade/json.js'
 
@@ -166,7 +166,7 @@ export async function placeOrder(broker: Broker, input: z.infer<typeof PlaceOrde
 }
 
 async function liveOrders(broker: Broker): Promise<JsonObject[]> {
-  return requestItems(broker.client, `${await broker.accountPath()}/orders/live`)
+  return requestAllItems(broker.client, `${await broker.accountPath()}/orders/live`)
 }
 
 export async function listOrders(broker: Broker): Promise<string> {

@@ -2,9 +2,6 @@ import { Decimal } from 'decimal.js'
 
 import { isJsonObject, jsonDecimal, jsonText } from './json.js'
 
-// A real schedule has a handful of tiers; a wider fan-out is anomalous data, not a schedule.
-const MAX_TICK_TIERS = 50
-
 export type TickSize = {
   /** null marks the unbounded tier (the provider writes it as an absent threshold or "Infinity"). */
   threshold: Decimal | null
@@ -15,7 +12,6 @@ export type TickSize = {
 export function parseTickSizes(value: unknown, label: string): TickSize[] {
   if (value === undefined || value === null) return []
   const rows = Array.isArray(value) ? value : [value]
-  if (rows.length > MAX_TICK_TIERS) throw new Error(`${label}: too many tick-size tiers`)
   return rows.map((row) => {
     if (!isJsonObject(row)) throw new Error(`${label}: tick-size tier is not an object`)
     const tick = jsonDecimal(row.value)

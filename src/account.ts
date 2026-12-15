@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Broker } from './broker.js'
 import { compactRow, num, signedMoneyRow, toTable, type Row } from './compact.js'
 import { nyDate } from './time.js'
-import { requestItems } from './tastytrade/client.js'
+import { requestAllItems, requestItems } from './tastytrade/client.js'
 import { jsonId, jsonObject, jsonText, jsonTime, signedField, type JsonObject, type JsonValue } from './tastytrade/json.js'
 
 export const OverviewInput = z.object({
@@ -64,14 +64,6 @@ export function compactPosition(position: JsonObject): Row {
   )
 }
 
-const MAX_DESCRIPTION_CHARS = 80
-
-function compactText(value: JsonValue | undefined): string | undefined {
-  const text = jsonText(value)
-  if (!text) return undefined
-  return text.length <= MAX_DESCRIPTION_CHARS ? text : `${text.slice(0, MAX_DESCRIPTION_CHARS - 3)}...`
-}
-
 function compactOrderLegs(legs: JsonValue | undefined): string {
   if (!Array.isArray(legs) || !legs.length) throw new Error('Broker order is missing legs')
   return legs
@@ -126,7 +118,7 @@ function compactTransaction(transaction: JsonObject): Row {
       net: num(signedField(transaction, 'net-value')),
       fees: fees.isZero() ? undefined : num(fees),
       order_id: jsonId(transaction['order-id']),
-      desc: compactText(transaction.description),
+      desc: jsonText(transaction.description),
     },
     { dropZero: true },
   )
@@ -140,7 +132,7 @@ export async function accountOverview(broker: Broker, { include }: z.infer<typeo
       ? requestItems(broker.client, `${account}/balances`).then((rows) => rows.find((row) => row.currency === 'USD') ?? rows[0])
       : undefined,
     include.includes('positions')
-      ? requestItems(broker.client, `${account}/positions`, { query: { 'include-marks': true } })
+      ? requestAllItems(broker.client, `${account}/positions`, { query: { 'include-marks': true } })
       : undefined,
   ])
   return compactRow({ balances: balances && compactBalances(balances), positions: positions?.map(compactPosition) })

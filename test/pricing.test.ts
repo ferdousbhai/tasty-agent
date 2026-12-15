@@ -74,6 +74,17 @@ describe('order market', () => {
     )
   })
 
+  it('accepts valid tick schedules with more than 50 tiers', () => {
+    const manyTiers = [
+      ...Array.from({ length: 60 }, (_, index) => ({ threshold: String(index + 1), value: '0.01' })),
+      { value: '0.05' },
+    ]
+    const low = orderMarket([equity('X', manyTiers)], [{ action: 'Buy to Open', quantity: 1 }], [quote('5.00', '5.10')])
+    const high = orderMarket([equity('X', manyTiers)], [{ action: 'Buy to Open', quantity: 1 }], [quote('65.00', '65.10')])
+    expect(low.tickSize.toString()).toBe('0.01')
+    expect(high.tickSize.toString()).toBe('0.05')
+  })
+
   it('prices on a sub-penny tick', () => {
     const market = orderMarket([equity('PENNY', equityTiers)], [{ action: 'Buy to Open', quantity: 100 }], [quote('0.1234', '0.1236')])
     expect(resolveOrderPrice(market)).toEqual({ price: d('-0.1235'), warnings: [] })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { placeOrder, replaceOrder } from '../src/orders.js'
+import { listOrders, placeOrder, replaceOrder } from '../src/orders.js'
 import { TastytradeOutcomeUnknownError } from '../src/tastytrade/errors.js'
 import type { JsonObject, JsonValue } from '../src/tastytrade/json.js'
 import { fakeBroker, type Call } from './fake-client.js'
@@ -191,5 +191,56 @@ describe('replace_order', () => {
   it('refuses an order id that is not live', async () => {
     const { broker } = fakeBroker((call) => (call.path.endsWith('/orders/live') ? { items: [] } : undefined))
     await expect(replaceOrder(broker, { order_id: '1' })).rejects.toThrow('Order 1 not found in live orders')
+  })
+
+  it('paginates live orders across pages for list_orders and replace_order', async () => {
+    const first: JsonObject = {
+      id: 101,
+      status: 'Filled',
+      'underlying-symbol': 'SPY',
+      'time-in-force': 'Day',
+      'order-type': 'Limit',
+      price: '500',
+      'price-effect': 'Debit',
+      legs: [{ 'instrument-type': 'Equity', symbol: 'SPY', action: 'Buy to Open', quantity: 1 }],
+    }
+    const second: JsonObject = {
+      id: 202,
+      status: 'Live',
+      'underlying-symbol': 'AAPL',
+      'time-in-force': 'Day',
+      'order-type': 'Limit',
+      price: '1.3',
+      'price-effect': 'Debit',
+      legs: [{ 'instrument-type': 'Equity', symbol: 'AAPL', action: 'Buy to Open', quantity: 100 }],
+    }
+    const { broker, client } = fakeBroker((call): JsonValue | undefined => {
+      if (call.path === '/accounts/5WT00001/orders/live') {
+        expect(call.raw).toBe(true)
+        const page = Number(call.query?.['page-offset'] ?? 0)
+        return {
+          data: { items: page === 0 ? [first] : [second] },
+          pagination: { 'per-page': 200, 'page-offset': page, 'total-pages': 2, 'total-items': 2 },
+        }
+      }
+      if (call.path === '/instruments/equities') return { items: [{ symbol: 'AAPL', 'tick-sizes': [{ value: '0.01' }] }] }
+      if (call.path === '/market-data/by-type') return { items: [{ symbol: 'AAPL', bid: '1.00', ask: '1.20' }] }
+      if (call.path === '/accounts/5WT00001/orders/202/dry-run') return envelope({ ...second, price: '1.1' })
+      if (call.path === '/accounts/5WT00001/orders/202' && call.method === 'PUT') return { ...second, id: 203, price: '1.1' }
+      return undefined
+    })
+
+    const table = await listOrders(broker)
+    expect(table).toContain('101')
+    expect(table).toContain('202')
+    expect(
+      client.calls.filter((call) => call.path === '/accounts/5WT00001/orders/live').map((call) => call.query),
+    ).toEqual([
+      { 'per-page': 200, 'page-offset': 0 },
+      { 'per-page': 200, 'page-offset': 1 },
+    ])
+
+    const replaced = await replaceOrder(broker, { order_id: '202' })
+    expect(replaced.order).toMatchObject({ id: 203, price: '-1.1' })
   })
 })

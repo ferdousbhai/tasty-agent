@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { buildQuery, createTastytradeClient } from '../src/tastytrade/client.js'
+import { buildQuery, createTastytradeClient, requestAllItems } from '../src/tastytrade/client.js'
 import {
   TastytradeApiError,
   TastytradeAuthError,
@@ -96,6 +96,55 @@ describe('tastytrade client', () => {
     expect((refused as Error).message).toBe('Tastytrade 422 for /accounts/{account}/bad: price_off_tick: Price is off tick')
     const unavailable = (await client.request('/down').catch((error: unknown) => error)) as TastytradeApiError
     expect(unavailable.ambiguous).toBe(true)
+  })
+
+  it('preserves all broker error messages without capping count', async () => {
+    const errors = Array.from({ length: 15 }, (_, index) => ({ code: `err_${index + 1}`, message: `Problem ${index + 1}` }))
+    const { client } = harness(() => Response.json({ error: { code: 'validation_error', errors } }, { status: 422 }))
+    const refused = (await client.request('/accounts/5WT1/orders').catch((error: unknown) => error)) as TastytradeApiError
+    expect(refused.brokerMessages).toHaveLength(15)
+    expect(refused.brokerMessages[14]).toBe('err_15: Problem 15')
+  })
+
+  it('paginates requestAllItems across all reported pages and preserves extra query parameters', async () => {
+    const { client, sent } = harness(({ url }) => {
+      const parsed = new URL(url)
+      const page = Number(parsed.searchParams.get('page-offset'))
+      const pages = [[{ id: 1 }, { id: 2 }], [{ id: 3 }], [{ id: 4 }]]
+      return Response.json({
+        data: { items: pages[page] ?? [] },
+        pagination: { 'per-page': 200, 'page-offset': page, 'total-pages': pages.length, 'total-items': 4 },
+      })
+    })
+    const items = await requestAllItems(client, '/accounts/5WT1/positions', { query: { 'include-marks': true } })
+    expect(items).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }])
+    const queries = sent.slice(1).map((entry) => new URL(entry.url).searchParams.toString())
+    expect(queries).toEqual([
+      'per-page=200&include-marks=true&page-offset=0',
+      'per-page=200&include-marks=true&page-offset=1',
+      'per-page=200&include-marks=true&page-offset=2',
+    ])
+  })
+
+  it('stops requestAllItems after one page when total-pages is 0 or pagination is absent, and rejects malformed pagination', async () => {
+    const empty = harness(() => Response.json({ data: { items: [] }, pagination: { 'total-pages': 0 } }))
+    expect(await requestAllItems(empty.client, '/accounts/5WT1/orders/live')).toEqual([])
+    expect(empty.sent.filter((entry) => !entry.url.endsWith('/oauth/token'))).toHaveLength(1)
+
+    const unpaginated = harness(() => Response.json({ data: { items: [{ id: 1 }] } }))
+    expect(await requestAllItems(unpaginated.client, '/accounts/5WT1/orders/live')).toEqual([{ id: 1 }])
+    expect(unpaginated.sent.filter((entry) => !entry.url.endsWith('/oauth/token'))).toHaveLength(1)
+
+    const malformed = harness(() => Response.json({ data: { items: [] }, pagination: { 'total-pages': 'bad' } }))
+    await expect(requestAllItems(malformed.client, '/accounts/5WT1/orders/live')).rejects.toThrow('invalid pagination')
+
+    const dropped = harness(({ url }) => {
+      const page = Number(new URL(url).searchParams.get('page-offset'))
+      return page === 0
+        ? Response.json({ data: { items: [{ id: 1 }] }, pagination: { 'total-pages': 2 } })
+        : Response.json({ data: { items: [{ id: 2 }] } })
+    })
+    await expect(requestAllItems(dropped.client, '/accounts/5WT1/orders/live')).rejects.toThrow('missing pagination on page 1')
   })
 
   it('shares one token refresh among concurrent requests', async () => {

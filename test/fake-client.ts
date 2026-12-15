@@ -6,7 +6,7 @@ import { parseTickSizes } from '../src/tastytrade/tick-sizes.js'
 import type { RequestOptions, TastytradeClient } from '../src/tastytrade/client.js'
 import type { JsonValue } from '../src/tastytrade/json.js'
 
-export type Call = { method: string; path: string; query?: RequestOptions['query']; body?: JsonValue }
+export type Call = { method: string; path: string; query?: RequestOptions['query']; body?: JsonValue; raw?: boolean }
 /** Fixtures are plain object literals; the fake trusts them to be JSON-shaped. */
 export type Route = (call: Call) => unknown
 
@@ -22,6 +22,7 @@ export function fakeClient(route: Route): TastytradeClient & { calls: Call[] } {
       const call: Call = { method: options.method ?? 'GET', path }
       if (options.query) call.query = options.query
       if (options.body !== undefined) call.body = options.body
+      if (options.raw !== undefined) call.raw = options.raw
       calls.push(call)
       const response = await route(call)
       if (response === undefined) throw new Error(`Unexpected request: ${call.method} ${path}`)

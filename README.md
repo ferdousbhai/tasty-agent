@@ -19,7 +19,7 @@ Any MCP client that speaks Streamable HTTP can use the same address. The public 
 
 > **v7 is a rewrite.** The Python package (`uvx tasty-agent`, 6.x) is replaced by the npm package, and the Modal deployment by Cloudflare Workers. Tool names are unchanged. What differs from 6.x:
 > - `get_quotes` no longer takes `timeout`: quotes come from REST market data, so they also answer outside market hours.
-> - `get_greeks` accepts at most 100 contracts and a `timeout` of at most 30 seconds.
+> - `get_greeks` accepts a `timeout` of at most 30 seconds.
 > - Orders and replacements are refused when the broker's dry run returns any warning.
 > - A cancel, order, or watchlist change the broker may have applied without answering reports an unknown outcome instead of failing.
 > - Prices are rounded with the broker's tick schedules read as upper bounds (e.g. sub-penny below $1, a cent from $1), and futures options can now be priced.
@@ -49,10 +49,10 @@ Any MCP client that speaks Streamable HTTP can use the same address. The public 
 
 ### Market Data & Research
 - **`get_quotes(instruments)`** - Live bid/ask/mid quotes for stocks, options, futures, and indices (indices without a two-sided market report their last price).
-- **`get_greeks(options, timeout=10)`** - IV and Greeks (delta, gamma, theta, vega, rho) for equity and futures options via DXLink streaming (up to 100 contracts, timeout at most 30s).
+- **`get_greeks(options, timeout=10)`** - IV and Greeks (delta, gamma, theta, vega, rho) for equity and futures options via DXLink streaming (timeout at most 30s).
 - **`get_market_metrics(symbols)`** - IV/HV, IV rank and percentile (0-1), beta, liquidity, valuation, dividends, and earnings for one or more symbols.
 - **`market_status(exchanges=["Equity"])`** - Market hours, status, holidays, and current NYC time (`"Equity"`, `"CME"`, `"CFE"`, `"Smalls"`).
-- **`search_symbols(symbol, limit=10)`** - Search symbols by ticker or name.
+- **`search_symbols(symbol, limit?)`** - Search symbols by ticker or name.
 
 ### History
 - **`get_history(type, days?, underlying_symbol?, transaction_type?, page_offset=0, limit=25)`** - Transaction history (`type="transactions"`, default 90 days) or order history (`type="orders"`, default 7 days), paginated with `page_offset` and `limit`. Filter transactions by `"Trade"` or `"Money Movement"`.

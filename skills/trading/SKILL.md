@@ -13,7 +13,7 @@ Use the `tasty-agent` MCP server to read TastyTrade account and market data, man
 2. Call `account_overview` (default `include=["balances","positions"]`) for net liquidating value, balances, and open positions.
 3. Gather market data with the relevant tool:
    - `get_quotes` for stock, option, futures, and index quotes (REST; works outside market hours)
-   - `get_greeks` for IV and delta, gamma, theta, vega, rho on option contracts (up to 100 contracts, streamed via DXLink)
+   - `get_greeks` for IV and delta, gamma, theta, vega, rho on option contracts (streamed via DXLink)
    - `get_market_metrics` for IV rank/percentile, beta, liquidity, valuation, dividends, and earnings
    - `search_symbols` to look up tickers by name
 4. Verify open positions with `account_overview`, check Greeks for risk, and confirm the trade details with the user before acting.

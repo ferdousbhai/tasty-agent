@@ -26,7 +26,6 @@ export const GreeksInput = z.object({
   options: z
     .array(OptionSpecSchema)
     .min(1)
-    .max(100)
     .describe('Option contracts by underlying symbol, C/P, strike, and expiration_date.'),
   timeout: z.number().positive().max(30).default(10).describe('Seconds to wait for DXLink data (at most 30).'),
 })
@@ -34,7 +33,7 @@ export const MarketMetricsInput = z.object({ symbols: z.array(z.string().trim().
 export const MarketStatusInput = z.object({ exchanges: z.array(EXCHANGE).min(1).default(['Equity']) })
 export const SearchInput = z.object({
   symbol: z.string().trim().min(1).describe('Query, e.g. AAPL or Apple.'),
-  limit: z.number().int().positive().default(10).describe('Max results.'),
+  limit: z.number().int().positive().optional().describe('Optional cap on returned results; omit for all matches.'),
 })
 
 /** Live quote rows from REST market data, keyed by broker symbol. */
@@ -263,7 +262,9 @@ export async function searchSymbols(broker: Broker, { symbol, limit }: z.infer<t
     if (error instanceof TastytradeApiError && !error.ambiguous) return toTable([])
     throw error
   }
-  return toTable(
-    results.slice(0, limit).map((row) => compactRow({ symbol: jsonText(row.symbol), description: jsonText(row.description) })),
+  const shown = limit === undefined ? results : results.slice(0, limit)
+  const table = toTable(
+    shown.map((row) => compactRow({ symbol: jsonText(row.symbol), description: jsonText(row.description) })),
   )
+  return shown.length < results.length ? `${table}\n(showing ${shown.length} of ${results.length} matches)` : table
 }

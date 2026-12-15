@@ -47,6 +47,10 @@ describe('mcp server', () => {
       'search_symbols',
       'watchlist',
     ])
+    type ListedTool = { name: string; inputSchema: { properties: Record<string, Record<string, unknown>> } }
+    const byName = new Map<string, ListedTool>((tools as ListedTool[]).map((tool) => [tool.name, tool]))
+    expect(byName.get('get_greeks')!.inputSchema.properties.options!.maxItems).toBeUndefined()
+    expect(byName.get('search_symbols')!.inputSchema.properties.limit!.default).toBeUndefined()
   })
 
   it('wraps tool output in its tag', async () => {

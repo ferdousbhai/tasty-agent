@@ -15,7 +15,8 @@ const DEFAULT_TIMEOUT_MS = 20_000
 // Catalog-sized reads (a full option chain) are several MB; anything past this is refused unbuffered.
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 const MAX_ERROR_BYTES = 64 * 1024
-const MAX_BROKER_MESSAGES = 10
+// Maximum page size Tastytrade's paginated list endpoints accept (e.g. orders/live under 20260427).
+const PAGE_SIZE = 200
 
 /**
  * Admits one broker request. Every call the client makes passes through `acquire` first, so a
@@ -93,6 +94,36 @@ export interface TastytradeClient {
 /** A list endpoint's `items`. */
 export async function requestItems(client: TastytradeClient, path: string, options?: RequestOptions): Promise<JsonObject[]> {
   return jsonItems(await client.request(path, options), `Tastytrade ${path}`)
+}
+
+/** All `items` across every page of a paginated list endpoint. */
+export async function requestAllItems(
+  client: TastytradeClient,
+  path: string,
+  options: Omit<RequestOptions, 'raw'> = {},
+): Promise<JsonObject[]> {
+  const items: JsonObject[] = []
+  for (let page = 0; ; page += 1) {
+    const payload = await client.request(path, {
+      ...options,
+      raw: true,
+      query: { 'per-page': PAGE_SIZE, ...options.query, 'page-offset': page },
+    })
+    const body = jsonObject(payload)
+    const data = body && 'data' in body ? (body.data ?? {}) : payload
+    items.push(...jsonItems(data, `Tastytrade ${path}`))
+    const rawPagination = body?.pagination
+    if (rawPagination === undefined || rawPagination === null) {
+      if (page === 0) return items
+      throw new Error(`Tastytrade ${path}: missing pagination on page ${page}`)
+    }
+    const pagination = jsonObject(rawPagination)
+    const totalPages = pagination?.['total-pages']
+    if (typeof totalPages !== 'number' || !Number.isInteger(totalPages) || totalPages < 0) {
+      throw new Error(`Tastytrade ${path}: invalid pagination`)
+    }
+    if (page + 1 >= totalPages) return items
+  }
 }
 
 /** A single-object endpoint's `data`. */
@@ -306,6 +337,5 @@ async function brokerMessages(response: Response): Promise<string[]> {
   const error = jsonObject(jsonObject(payload)?.error)
   if (!error) return []
   const nested = jsonObjects(error.errors)
-  const messages = (nested.length ? nested : [error]).map(brokerMessageText).filter((text) => text !== undefined)
-  return messages.slice(0, MAX_BROKER_MESSAGES)
+  return (nested.length ? nested : [error]).map(brokerMessageText).filter((text) => text !== undefined)
 }
