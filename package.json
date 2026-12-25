@@ -31,7 +31,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "lint:prose": "slop-detector --max-warnings=0",
     "check": "npm run lint && npm run lint:prose && cf workers types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "test": "vitest run",

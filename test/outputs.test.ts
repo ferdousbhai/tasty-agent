@@ -219,8 +219,9 @@ describe('watchlists', () => {
     })
     const add = { action: 'add' as const, watchlist_type: 'private' as const, symbols: [{ symbol: 'AMD', instrument_type: 'Equity' as const }] }
     expect(await manageWatchlist(broker, { ...add, name: 'tech' })).toEqual({ status: 'added', name: 'tech', symbols_added: 1 })
-    expect(client.calls.at(-1)).toMatchObject({ method: 'PUT', path: '/watchlists/tech' })
-    expect((client.calls.at(-1)?.body as { 'watchlist-entries': unknown[] })['watchlist-entries']).toHaveLength(3)
+    const putCall = client.calls.at(-1)
+    expect(putCall).toMatchObject({ method: 'PUT', path: '/watchlists/tech' })
+    expect((putCall?.body as { 'watchlist-entries': unknown[] } | undefined)?.['watchlist-entries']).toHaveLength(3)
     expect(await manageWatchlist(broker, { ...add, name: 'new' })).toEqual({ status: 'created', name: 'new', symbols_added: 1 })
     expect(client.calls.at(-1)).toMatchObject({ method: 'POST', path: '/watchlists' })
   })
