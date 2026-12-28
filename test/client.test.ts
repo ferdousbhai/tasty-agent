@@ -78,10 +78,27 @@ describe('tastytrade client', () => {
     expect(sent.filter((entry) => entry.url.endsWith('/oauth/token'))).toHaveLength(2)
   })
 
-  it('never resends a mutation after a 401', async () => {
-    const { client, sent } = harness(() => Response.json({}, { status: 401 }))
+  it('never resends a mutation after a 401, and evicts the rejected token for the next call', async () => {
+    let calls = 0
+    const { client, sent } = harness(() => (++calls === 1 ? Response.json({}, { status: 401 }) : Response.json({ data: { ok: true } })))
     await expect(client.request('/accounts/1/orders', { method: 'POST', body: {} })).rejects.toBeInstanceOf(TastytradeApiError)
     expect(sent.filter((entry) => entry.url.includes('/orders'))).toHaveLength(1)
+    expect(await client.request('/accounts/1/orders', { method: 'POST', body: {} })).toEqual({ ok: true })
+    expect(sent.filter((entry) => entry.url.endsWith('/oauth/token'))).toHaveLength(2)
+  })
+
+  it('falls back to the default API base when apiBase is blank', async () => {
+    const urls: string[] = []
+    const client = createTastytradeClient({
+      accessToken: 't',
+      apiBase: '   ',
+      fetch: async (input) => {
+        urls.push(String(input))
+        return Response.json({ data: {} })
+      },
+    })
+    await client.request('/market-metrics')
+    expect(urls).toEqual(['https://api.tastyworks.com/market-metrics'])
   })
 
   it('carries broker error messages and classifies ambiguity', async () => {

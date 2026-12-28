@@ -136,7 +136,7 @@ export async function requestObject(client: TastytradeClient, path: string, opti
 const OPEN_GATE: RequestGate = { acquire: async () => {} }
 
 export function createTastytradeClient(options: TastytradeClientOptions): TastytradeClient {
-  const apiBase = (options.apiBase ?? TASTYTRADE_API_BASE).replace(/\/+$/, '')
+  const apiBase = (options.apiBase?.trim() || TASTYTRADE_API_BASE).replace(/\/+$/, '')
   const gate = options.gate ?? OPEN_GATE
   const tokens = options.tokenStore ?? memoryTokenStore()
   const userAgent = options.userAgent ?? 'tasty-agent'
@@ -174,7 +174,7 @@ export function createTastytradeClient(options: TastytradeClientOptions): Tastyt
     const token = jsonText(payload?.access_token)
     const lifetimeSeconds = payload?.expires_in
     if (!token) throw new TastytradeAuthError('missing-token', 'Tastytrade OAuth token response has no access_token')
-    if (typeof lifetimeSeconds !== 'number' || !(lifetimeSeconds > 0)) {
+    if (typeof lifetimeSeconds !== 'number' || !Number.isFinite(lifetimeSeconds) || !(lifetimeSeconds > 0)) {
       throw new TastytradeAuthError('invalid-lifetime', 'Tastytrade OAuth token response has no positive expires_in')
     }
     const lifetimeMs = lifetimeSeconds * 1000
@@ -223,13 +223,15 @@ export function createTastytradeClient(options: TastytradeClientOptions): Tastyt
     const endpoint = redactEndpoint(path)
     let token = await accessToken()
     let response = await send(path, request, token)
-    // A revoked or early-expired token is retried once, but only for reads (a mutation is never
-    // sent twice) and only for a grant the client can refresh itself.
-    if (response.status === 401 && method === 'GET' && options.accessToken === undefined) {
-      await response.body?.cancel()
+    if (response.status === 401 && options.accessToken === undefined) {
       if (tokens.get()?.token === token) tokens.set(undefined)
-      token = await accessToken()
-      response = await send(path, request, token)
+      // A revoked or early-expired token is retried once, but only for reads (a mutation is never
+      // sent twice) and only for a grant the client can refresh itself.
+      if (method === 'GET') {
+        await response.body?.cancel()
+        token = await accessToken()
+        response = await send(path, request, token)
+      }
     }
     if (!response.ok) {
       throw new TastytradeApiError(response.status, endpoint, await brokerMessages(response))

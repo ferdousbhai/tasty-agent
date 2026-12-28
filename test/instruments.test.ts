@@ -58,6 +58,13 @@ describe('instrument specs', () => {
     expect(resolveInstrumentKind({ symbol: 'SPX', instrument_type: 'Index' })).toBe('Index')
   })
 
+  it('rejects whitespace-only symbols and trims valid ones', () => {
+    expect(InstrumentSpecSchema.safeParse({ symbol: '   ' }).success).toBe(false)
+    expect(InstrumentSpecSchema.parse({ symbol: ' aapl ' }).symbol).toBe('AAPL')
+    expect(OptionSpecSchema.safeParse({ symbol: '  ', option_type: 'C', strike_price: 100, expiration_date: '2026-12-18' }).success).toBe(false)
+    expect(OrderLegSchema.safeParse({ symbol: '   ', action: 'Buy to Open' }).success).toBe(false)
+  })
+
   it('validates expiration dates and strikes', () => {
     const option = { symbol: 'AAPL', option_type: 'C', strike_price: 150.5, expiration_date: '2026-01-16' }
     expect(OptionSpecSchema.safeParse(option).success).toBe(true)
@@ -96,6 +103,18 @@ describe('instrument resolution', () => {
     await broker.instruments.resolveAll([spec, { ...spec, option_type: 'P' as const }])
     await broker.instruments.resolveAll([spec])
     expect(client.calls.filter((call) => call.path.includes('option-chains'))).toHaveLength(1)
+  })
+
+  it('batches instrument lookups past 100 symbols', async () => {
+    const symbols = Array.from({ length: 105 }, (_, index) => `SYM${index + 1}`)
+    const { broker, client } = fakeBroker((call) => {
+      if (call.path !== '/instruments/equities') return undefined
+      const batch = call.query?.['symbol[]'] as string[]
+      return { items: batch.map((symbol) => ({ symbol, 'tick-sizes': [{ value: '0.01' }] })) }
+    })
+    const details = await broker.instruments.resolveAll(symbols.map((symbol) => ({ symbol })))
+    expect(details).toHaveLength(105)
+    expect(client.calls.filter((call) => call.path === '/instruments/equities')).toHaveLength(2)
   })
 
   it('expires cached chains after their lifetime', () => {

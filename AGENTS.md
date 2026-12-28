@@ -32,6 +32,14 @@ MCP server for Tastytrade account data, market data, watchlists, and order workf
 - Order pricing must use `pricing.ts` with `decimal.js`, never JS floats; preserve signed debit/credit semantics. Every placement and replacement is dry-run first and refused on any dry-run warning; mutations are never retried, and an unanswered one is reported as an unknown outcome.
 - Keep MCP output compact and never replace selected projections with full API payloads.
 
+## Audit, UI & Ship Rules
+
+- **Scales & comparisons**: keep units, currencies, and instrument tiers separated across compact tables and pricing; use diverging signed (+/-) values where signed and never floor scales at an arbitrary constant.
+- **Subtractive UI & clean copy**: keep MCP descriptions, errors, and README prose concise; cut redundant sections, controls, repeated CTAs/links, restating subtitles, and defensive hedges, and keep `npm run lint:prose` (`slop-detector --max-warnings=0`) clean.
+- **Security & headers**: never trust raw `X-Forwarded-Host`/`Proto`; keep constant-time Bearer auth, `Cache-Control: no-store`, and security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `CSP frame-ancestors`) on all Worker responses.
+- **Verify locally**: run `npm run check`, `npm test`, `npm run build`, `npx cf build && npx cf deploy --prebuilt --dry-run`, and live local Worker checks (`vite dev` with `trap` cleanup; if a web UI is added, also check `1440x900` and `390x844` in an isolated `agent-browser --session tasty-agent`).
+- **Ship cleanly**: commit and push straight to `main`; self-hosters deploy with `npm run deploy` (never `pnpm deploy` built-in) and verify their live `/mcp` URL (`200`/`401` + security headers).
+
 ## Commands
 
 ```sh

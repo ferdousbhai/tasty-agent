@@ -6,7 +6,7 @@ import { InstrumentSpecSchema, MARKET_DATA_TYPE, OptionSpecSchema, type Instrume
 import type { LegQuote } from './pricing.js'
 import { naturalDelta, nyDate, nyIsoTime } from './time.js'
 import { requestItems } from './tastytrade/client.js'
-import { collectFeedEvents, type FeedEvent } from './tastytrade/dxlink.js'
+import { collectFeedEvents, DxLinkError, type FeedEvent } from './tastytrade/dxlink.js'
 import { errorMessage, TastytradeApiError } from './tastytrade/errors.js'
 import { jsonDecimal, jsonObject, jsonText, type JsonObject, type JsonValue } from './tastytrade/json.js'
 
@@ -29,7 +29,7 @@ export const GreeksInput = z.object({
     .describe('Option contracts by underlying symbol, C/P, strike, and expiration_date.'),
   timeout: z.number().positive().max(30).default(10).describe('Seconds to wait for DXLink data (at most 30).'),
 })
-export const MarketMetricsInput = z.object({ symbols: z.array(z.string().trim().min(1)).min(1) })
+export const MarketMetricsInput = z.object({ symbols: z.array(z.string().trim().min(1).toUpperCase()).min(1) })
 export const MarketStatusInput = z.object({ exchanges: z.array(EXCHANGE).min(1).default(['Equity']) })
 export const SearchInput = z.object({
   symbol: z.string().trim().min(1).describe('Query, e.g. AAPL or Apple.'),
@@ -117,6 +117,7 @@ export async function greeks(broker: Broker, { options, timeout }: z.infer<typeo
     }
     return toTable(details.map((detail) => compactGreeks(events.Greeks.get(detail.streamerSymbol)!)))
   } catch (error) {
+    if (error instanceof DxLinkError) broker.invalidateQuoteToken(quoteToken.token)
     throw await withMarketContext(broker, symbols, new Error(errorMessage(error), { cause: error }))
   }
 }
@@ -175,8 +176,9 @@ async function withMarketContext(broker: Broker, streamerSymbols: readonly strin
       .filter((session) => session.status !== 'Open')
       .map((session) => {
         const nextOpen = nextOpenTime(session, now)
-        return nextOpen
-          ? `${session.exchange} (opens in ${naturalDelta(Date.parse(nextOpen) - now.getTime())})`
+        const nextOpenMs = nextOpen === undefined ? Number.NaN : Date.parse(nextOpen)
+        return Number.isFinite(nextOpenMs)
+          ? `${session.exchange} (opens in ${naturalDelta(nextOpenMs - now.getTime())})`
           : `${session.exchange} (closed)`
       })
     if (!closed.length) return primary
@@ -193,28 +195,31 @@ async function withMarketContext(broker: Broker, streamerSymbols: readonly strin
 export async function marketStatus(broker: Broker, { exchanges }: z.infer<typeof MarketStatusInput>, now = new Date()): Promise<Row> {
   const [sessions, calendar] = await Promise.all([
     marketSessions(broker, exchanges),
-    broker.holidayCalendar(),
+    exchanges.includes('Equity') ? broker.holidayCalendar() : Promise.resolve(undefined),
   ])
   if (!sessions.length) throw new Error(`No market sessions found for exchanges: [${exchanges.join(', ')}]`)
   // The holiday calendar is keyed by New York dates, which diverge from the UTC date every evening.
   const today = nyDate(now)
-  const listed = (field: string): JsonValue[] => (Array.isArray(calendar[field]) ? calendar[field] : [])
+  const listed = (field: string): JsonValue[] => (calendar && Array.isArray(calendar[field]) ? calendar[field] : [])
   const isHoliday = listed('market-holidays').includes(today)
   const isHalfDay = listed('market-half-days').includes(today)
 
   const results = sessions.map((session) => {
     const result: Row = { exchange: session.exchange, status: session.status }
+    const isEquity = session.exchange === 'Equity'
     if (session.status === 'Open') {
       if (session.closeAt) result.close_at = session.closeAt
+      if (isEquity && isHalfDay) result.is_half_day = true
       return result
     }
     const nextOpen = nextOpenTime(session, now)
     if (nextOpen) {
       result.next_open = nextOpen
-      result.time_until_open = naturalDelta(Date.parse(nextOpen) - now.getTime())
+      const nextOpenMs = Date.parse(nextOpen)
+      if (Number.isFinite(nextOpenMs)) result.time_until_open = naturalDelta(nextOpenMs - now.getTime())
     }
-    if (isHoliday) result.is_holiday = true
-    if (isHalfDay) result.is_half_day = true
+    if (isEquity && isHoliday) result.is_holiday = true
+    if (isEquity && isHalfDay) result.is_half_day = true
     return result
   })
   return { current_time_nyc: nyIsoTime(now), exchanges: results }

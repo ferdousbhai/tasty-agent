@@ -6,9 +6,11 @@ import { ChainCache } from './instruments.js'
 import { createServer } from './server.js'
 import { IntervalGate } from './tastytrade/gate.js'
 
-const { TASTYTRADE_CLIENT_SECRET, TASTYTRADE_REFRESH_TOKEN, TASTYTRADE_ACCOUNT_ID, TASTYTRADE_API_BASE } = process.env
+const clientSecret = process.env.TASTYTRADE_CLIENT_SECRET?.trim()
+const refreshToken = process.env.TASTYTRADE_REFRESH_TOKEN?.trim()
+const { TASTYTRADE_ACCOUNT_ID, TASTYTRADE_API_BASE } = process.env
 
-if (!TASTYTRADE_CLIENT_SECRET || !TASTYTRADE_REFRESH_TOKEN) {
+if (!clientSecret || !refreshToken) {
   console.error(
     'Missing Tastytrade OAuth credentials. Set TASTYTRADE_CLIENT_SECRET and TASTYTRADE_REFRESH_TOKEN environment variables.',
   )
@@ -16,8 +18,8 @@ if (!TASTYTRADE_CLIENT_SECRET || !TASTYTRADE_REFRESH_TOKEN) {
 }
 
 const broker = createBroker({
-  clientSecret: TASTYTRADE_CLIENT_SECRET,
-  refreshToken: TASTYTRADE_REFRESH_TOKEN,
+  clientSecret,
+  refreshToken,
   accountId: TASTYTRADE_ACCOUNT_ID,
   apiBase: TASTYTRADE_API_BASE,
   // One gate for the whole process: every broker call shares the two-requests-per-second budget.

@@ -8,13 +8,20 @@ export default defineConfig({
     name: 'tasty-agent',
     compatibilityDate: '2026-09-01',
     entrypoint: './src/worker/index.ts',
-    observability: { enabled: true },
+    observability: {
+      enabled: true,
+      redactQueryString: true,
+      traces: { enabled: true },
+    },
     exports: {
       BrokerGate: exports.durableObject({ storage: 'sqlite' }),
     },
     env: {
       // One Durable Object instance holds the shared two-requests-per-second broker budget.
       BROKER_GATE: bindings.durableObject({ worker: 'tasty-agent', exportName: 'BrokerGate' }),
+      TASTYTRADE_CLIENT_SECRET: bindings.secret(),
+      TASTYTRADE_REFRESH_TOKEN: bindings.secret(),
+      MCP_BEARER_TOKEN: bindings.secret(),
     },
   },
 })

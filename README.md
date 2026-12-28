@@ -112,11 +112,10 @@ The Worker is configured in `cloudflare.config.ts` and deployed with the [`cf` C
 ```bash
 npm install
 npx cf auth login
-npm run deploy                                         # builds and deploys the Worker
-# with the values exported in your shell; MCP_BEARER_TOKEN is e.g. the output of: openssl rand -hex 32
-for name in TASTYTRADE_CLIENT_SECRET TASTYTRADE_REFRESH_TOKEN MCP_BEARER_TOKEN; do
-  npx cf workers secrets update "$name" --worker tasty-agent --text "${!name}"
-done
+# put TASTYTRADE_CLIENT_SECRET, TASTYTRADE_REFRESH_TOKEN, and MCP_BEARER_TOKEN (e.g. openssl rand -hex 32) in .dev.vars
+npx cf build && npx cf deploy --prebuilt --secrets-file .dev.vars
+# later updates (or rotate a secret with `npx cf workers secrets update <NAME> --worker tasty-agent --text <value>`):
+npm run deploy
 # only for multi-account grants:
 npx cf workers secrets update TASTYTRADE_ACCOUNT_ID --worker tasty-agent --text "$TASTYTRADE_ACCOUNT_ID"
 ```
@@ -169,7 +168,7 @@ import { createTastytradeClient, IntervalGate, collectFeedEvents } from 'tasty-a
 
 ```bash
 npm install
-npm run check     # type-check the Node and Worker builds
+npm run check     # lint, prose-check, and type-check the Node and Worker builds
 npm test          # unit tests; test/integration.test.ts runs live only when credentials are set
 npm run dev       # local Worker via Vite (put secrets in .dev.vars, see .dev.vars.example)
 

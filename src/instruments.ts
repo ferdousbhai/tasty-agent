@@ -1,7 +1,7 @@
 import { Decimal } from 'decimal.js'
 import { z } from 'zod'
 
-import { decimalText } from './compact.js'
+import { chunks, decimalText } from './compact.js'
 import { sharedLoad } from './shared-load.js'
 import { requestItems, requestObject, type TastytradeClient } from './tastytrade/client.js'
 import { jsonDecimal, jsonObjects, jsonText, type JsonObject } from './tastytrade/json.js'
@@ -33,7 +33,7 @@ function requireOptionFieldsTogether(spec: OptionFields, ctx: z.RefinementCtx): 
 
 export const InstrumentSpecSchema = z
   .object({
-    symbol: z.string().min(1).toUpperCase().describe('Symbol, e.g. AAPL, /ESH26, SPX.'),
+    symbol: z.string().trim().min(1).toUpperCase().describe('Symbol, e.g. AAPL, /ESH26, SPX.'),
     instrument_type: z
       .enum(['Equity', 'Future', 'Index'])
       .optional()
@@ -51,7 +51,7 @@ export const InstrumentSpecSchema = z
   })
 
 export const OptionSpecSchema = z.object({
-  symbol: z.string().min(1).toUpperCase().describe('Underlying symbol, e.g. AAPL or /ES.'),
+  symbol: z.string().trim().min(1).toUpperCase().describe('Underlying symbol, e.g. AAPL or /ES.'),
   ...OPTION_FIELDS,
 })
 
@@ -65,7 +65,7 @@ export function isBuyAction(action: string): boolean {
 
 export const OrderLegSchema = z
   .object({
-    symbol: z.string().min(1).toUpperCase().describe('Underlying stock or future symbol, e.g. AAPL or /ESM26.'),
+    symbol: z.string().trim().min(1).toUpperCase().describe('Underlying stock or future symbol, e.g. AAPL or /ESM26.'),
     action: z
       .enum([...POSITION_EFFECT_ACTIONS, ...DIRECTIONAL_ACTIONS])
       .describe('Equities/options: Buy/Sell to Open/Close. Futures: Buy or Sell.'),
@@ -295,12 +295,14 @@ export class InstrumentResolver {
     }
   }
 
-  /** Instruments of one type by symbol, fetched in one list request. */
+  /** Instruments of one type by symbol, fetched in 100-symbol batches. */
   private async bySymbol(path: string, symbols: readonly string[]): BySymbol {
     const unique = [...new Set(symbols)]
     if (!unique.length) return new Map()
-    const rows = await requestItems(this.client, path, { query: { 'symbol[]': unique } })
-    const found = new Map(rows.map((row) => [jsonText(row.symbol) ?? '', row]))
+    const pages = await Promise.all(
+      chunks(unique, 100).map((batch) => requestItems(this.client, path, { query: { 'symbol[]': batch } })),
+    )
+    const found = new Map(pages.flat().map((row) => [jsonText(row.symbol) ?? '', row]))
     const missing = unique.filter((symbol) => !found.has(symbol))
     if (missing.length) throw new Error(`Tastytrade has no instrument for: [${missing.join(', ')}]`)
     return found

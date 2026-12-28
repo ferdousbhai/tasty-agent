@@ -57,6 +57,12 @@ export class Broker {
     return this.remember('quote-token', 12 * HOUR_MS, () => loadQuoteToken(this.client))
   }
 
+  /** Clears a cached DXLink token after a feed error so the next Greeks call mints a fresh one. */
+  invalidateQuoteToken(token: string): void {
+    const cached = this.memo['quote-token']?.value as QuoteToken | undefined
+    if (cached?.token === token) delete this.memo['quote-token']
+  }
+
   /** The equity market holiday calendar, which changes a few times a year. */
   holidayCalendar(): Promise<JsonObject> {
     return this.remember('holidays', 24 * HOUR_MS, () => requestObject(this.client, '/market-time/equities/holidays'))

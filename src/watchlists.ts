@@ -6,7 +6,7 @@ import { requestItems, requestObject } from './tastytrade/client.js'
 import { isJsonObject, jsonObjects, jsonText, type JsonObject } from './tastytrade/json.js'
 
 const WatchlistSymbolSchema = z.object({
-  symbol: z.string().min(1).describe('Symbol, e.g. AAPL.'),
+  symbol: z.string().trim().min(1).describe('Symbol, e.g. AAPL.'),
   instrument_type: z
     .enum(['Equity', 'Equity Option', 'Future', 'Future Option', 'Cryptocurrency', 'Warrant'])
     .describe('Tastytrade instrument type.'),
@@ -72,23 +72,36 @@ export async function manageWatchlist(broker: Broker, input: z.infer<typeof Watc
   }
 
   const symbols = input.symbols!
-  const entries = symbols.map((symbol) => ({ symbol: symbol.symbol, 'instrument-type': symbol.instrument_type }))
+  const entries = [
+    ...new Map(
+      symbols.map((symbol) => {
+        const entry = { symbol: symbol.symbol, 'instrument-type': symbol.instrument_type }
+        return [entryKey(entry.symbol, entry['instrument-type']), entry] as const
+      }),
+    ).values(),
+  ]
   if (input.action === 'add') {
     const existing = (await requestItems(client, '/watchlists')).find((watchlist) => watchlist.name === name)
     if (!existing) {
       await client.request('/watchlists', { method: 'POST', body: { name, 'group-name': 'main', 'watchlist-entries': entries } })
-      return { status: 'created', name, symbols_added: symbols.length }
+      return { status: 'created', name, symbols_added: entries.length }
     }
     const current = jsonObjects(existing['watchlist-entries'])
-    await client.request(path, { method: 'PUT', body: { ...existing, 'watchlist-entries': [...current, ...entries] } })
-    return { status: 'added', name, symbols_added: symbols.length }
+    const present = new Set(current.map((entry) => entryKey(entry.symbol, entry['instrument-type'])))
+    const added = entries.filter((entry) => !present.has(entryKey(entry.symbol, entry['instrument-type'])))
+    if (added.length) {
+      await client.request(path, { method: 'PUT', body: { ...existing, 'watchlist-entries': [...current, ...added] } })
+    }
+    return { status: 'added', name, symbols_added: added.length }
   }
 
   const watchlist = await requestObject(client, path)
+  const current = jsonObjects(watchlist['watchlist-entries'])
   const removing = new Set(entries.map((entry) => entryKey(entry.symbol, entry['instrument-type'])))
-  const kept = jsonObjects(watchlist['watchlist-entries']).filter(
-    (entry) => !removing.has(entryKey(entry.symbol, entry['instrument-type'])),
-  )
-  await client.request(path, { method: 'PUT', body: { ...watchlist, 'watchlist-entries': kept } })
-  return { status: 'removed', name, symbols_removed: symbols.length }
+  const kept = current.filter((entry) => !removing.has(entryKey(entry.symbol, entry['instrument-type'])))
+  const removed = current.length - kept.length
+  if (removed) {
+    await client.request(path, { method: 'PUT', body: { ...watchlist, 'watchlist-entries': kept } })
+  }
+  return { status: 'removed', name, symbols_removed: removed }
 }

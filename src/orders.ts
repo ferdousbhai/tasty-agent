@@ -35,7 +35,7 @@ export const PlaceOrderInput = z
       ctx.addIssue({ code: 'custom', message: 'target_value sizing is currently supported for equities and equity options only' })
     }
   })
-export const OrderIdInput = z.object({ order_id: z.string().min(1) })
+export const OrderIdInput = z.object({ order_id: z.string().trim().min(1) })
 
 /** A tick-aligned mid limit for the legs, with the market summary the caller sees. */
 async function priceOrder(broker: Broker, legs: readonly ResolvedLeg[]) {

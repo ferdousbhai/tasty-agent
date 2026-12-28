@@ -113,7 +113,7 @@ export function collectFeedEvents(options: CollectFeedOptions): Promise<{ events
             for (const type of wanted) {
               send({ type: 'CHANNEL_REQUEST', channel: CHANNELS[type], service: 'FEED', parameters: { contract: 'AUTO' } })
             }
-            keepalive = setInterval(() => send({ type: 'KEEPALIVE', channel: 0 }), KEEPALIVE_INTERVAL_MS)
+            keepalive ??= setInterval(() => send({ type: 'KEEPALIVE', channel: 0 }), KEEPALIVE_INTERVAL_MS)
           } else if (authorized || message.state !== 'UNAUTHORIZED') {
             throw new DxLinkError('DXLink authorization failed')
           }

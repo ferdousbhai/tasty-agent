@@ -5,7 +5,7 @@ import type { Broker } from './broker.js'
 import { compactRow, num, signedMoneyRow, toTable, type Row } from './compact.js'
 import { nyDate } from './time.js'
 import { requestAllItems, requestItems } from './tastytrade/client.js'
-import { jsonId, jsonObject, jsonText, jsonTime, signedField, type JsonObject, type JsonValue } from './tastytrade/json.js'
+import { jsonDecimal, jsonId, jsonObject, jsonText, jsonTime, signedField, type JsonObject, type JsonValue } from './tastytrade/json.js'
 
 export const OverviewInput = z.object({
   include: z
@@ -19,7 +19,7 @@ export const HistoryInput = z
   .object({
     type: z.enum(['transactions', 'orders']).describe('transactions for trade/cash flows, orders for order history.'),
     days: z.number().int().nonnegative().optional().describe('Lookback; defaults to 90 for transactions, 7 for orders.'),
-    underlying_symbol: z.string().optional().describe('Filter by underlying symbol.'),
+    underlying_symbol: z.string().trim().min(1).toUpperCase().optional().describe('Filter by underlying symbol.'),
     transaction_type: z.enum(['Trade', 'Money Movement']).optional().describe('Transactions only: Trade or Money Movement.'),
     page_offset: z.number().int().nonnegative().default(0).describe('Starting offset.'),
     limit: z.number().int().positive().default(25).describe('Page size.'),
@@ -102,7 +102,7 @@ export const FEE_FIELDS = ['regulatory-fees', 'clearing-fees', 'commission', 'pr
 
 function compactTransaction(transaction: JsonObject): Row {
   const fees = [...FEE_FIELDS, 'other-charge'].reduce((total, field) => {
-    const value = signedField(transaction, field)
+    const value = jsonDecimal(signedField(transaction, field))
     return value === undefined ? total : total.plus(value)
   }, new Decimal(0))
   return compactRow(

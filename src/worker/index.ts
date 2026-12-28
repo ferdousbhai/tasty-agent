@@ -21,6 +21,14 @@ export interface Env {
 
 const MCP_PATH = '/mcp'
 
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy':
+    'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+}
+
 // Settled values only: a pending promise is request-scoped I/O and must not cross requests.
 const tokenStore = memoryTokenStore()
 // A smaller chain cache than Node's: an isolate has 128 MB in all.
@@ -31,22 +39,25 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname !== MCP_PATH) {
-      return new Response(`tasty-agent ${SERVER_VERSION}: MCP endpoint is ${MCP_PATH}\n`, { status: 404 })
+      return textResponse(`tasty-agent ${SERVER_VERSION}: MCP endpoint is ${MCP_PATH}\n`, 404)
     }
-    if (!env.MCP_BEARER_TOKEN || !env.TASTYTRADE_CLIENT_SECRET || !env.TASTYTRADE_REFRESH_TOKEN) {
-      return new Response(
+    const bearerToken = env.MCP_BEARER_TOKEN?.trim()
+    const clientSecret = env.TASTYTRADE_CLIENT_SECRET?.trim()
+    const refreshToken = env.TASTYTRADE_REFRESH_TOKEN?.trim()
+    if (!bearerToken || !clientSecret || !refreshToken) {
+      return textResponse(
         'Server is not configured: set the MCP_BEARER_TOKEN, TASTYTRADE_CLIENT_SECRET and TASTYTRADE_REFRESH_TOKEN secrets.\n',
-        { status: 500 },
+        500,
       )
     }
-    if (!(await bearerMatches(request.headers.get('Authorization'), env.MCP_BEARER_TOKEN))) {
-      return new Response('Unauthorized\n', { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } })
+    if (!(await bearerMatches(request.headers.get('Authorization'), bearerToken))) {
+      return textResponse('Unauthorized\n', 401, { 'WWW-Authenticate': 'Bearer', Vary: 'Authorization' })
     }
 
     const gate = env.BROKER_GATE.getByName('tastytrade')
     const broker = createBroker({
-      clientSecret: env.TASTYTRADE_CLIENT_SECRET,
-      refreshToken: env.TASTYTRADE_REFRESH_TOKEN,
+      clientSecret,
+      refreshToken,
       accountId: env.TASTYTRADE_ACCOUNT_ID,
       apiBase: env.TASTYTRADE_API_BASE,
       gate: { acquire: () => gate.acquire() },
@@ -54,9 +65,39 @@ export default {
       tokenStore,
       memo,
     })
-    return createMcpHandler(() => createServer(broker)).fetch(request)
+    return withSecurityHeaders(await createMcpHandler(() => createServer(broker)).fetch(request), { varyAuth: true })
   },
 } satisfies ExportedHandler<Env>
+
+function withSecurityHeaders(response: Response, options: { varyAuth?: boolean } = {}): Response {
+  const headers = new Headers(response.headers)
+  const cacheControl = headers.get('Cache-Control')
+  headers.set('Cache-Control', cacheControl?.includes('no-transform') ? 'no-store, no-transform' : 'no-store')
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(name, value)
+  }
+  if (options.varyAuth) {
+    const vary = headers.get('Vary')
+    if (!vary) headers.set('Vary', 'Authorization')
+    else if (!vary.split(',').some((value) => value.trim().toLowerCase() === 'authorization')) {
+      headers.set('Vary', `${vary}, Authorization`)
+    }
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
+function textResponse(body: string, status: number, extraHeaders?: Record<string, string>): Response {
+  return withSecurityHeaders(
+    new Response(body, {
+      status,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...extraHeaders },
+    }),
+  )
+}
 
 async function bearerMatches(header: string | null, expected: string): Promise<boolean> {
   const presented = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim()

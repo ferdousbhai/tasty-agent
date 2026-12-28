@@ -9,11 +9,14 @@ import {
   exchangesForSymbols,
   GreeksInput,
   legQuote,
+  MarketMetricsInput,
   marketStatus,
   nextOpenTime,
   SearchInput,
   searchSymbols,
 } from '../src/market.js'
+import { OrderIdInput } from '../src/orders.js'
+import { signedField } from '../src/tastytrade/json.js'
 import { compactWatchlist, manageWatchlist, WatchlistInput } from '../src/watchlists.js'
 import { equity, fakeBroker, parseToolXml } from './fake-client.js'
 
@@ -115,6 +118,34 @@ describe('compact output', () => {
     expect(HistoryInput.safeParse({ type: 'orders', transaction_type: 'Trade' }).error?.issues[0]?.message).toBe(
       'transaction_type is only valid for transaction history',
     )
+  })
+
+  it('ignores non-numeric fee fields and normalizes signedField inputs', async () => {
+    expect(signedField({ amount: ' +10.50 ', 'amount-effect': 'Debit' }, 'amount')).toBe('-10.50')
+    expect(signedField({ amount: '   ', 'amount-effect': 'Debit' }, 'amount')).toBeUndefined()
+    expect(HistoryInput.parse({ type: 'orders', underlying_symbol: ' aapl ' }).underlying_symbol).toBe('AAPL')
+    expect(HistoryInput.safeParse({ type: 'orders', underlying_symbol: '  ' }).success).toBe(false)
+    expect(OrderIdInput.safeParse({ order_id: '   ' }).success).toBe(false)
+    expect(MarketMetricsInput.parse({ symbols: [' aapl '] }).symbols).toEqual(['AAPL'])
+
+    const { broker } = fakeBroker((call) =>
+      call.path.endsWith('/transactions')
+        ? {
+            items: [
+              {
+                'transaction-date': '2026-01-16',
+                'transaction-type': 'Trade',
+                symbol: 'AAPL',
+                commission: '1.25',
+                'commission-effect': 'Debit',
+                'other-charge': 'N/A',
+              },
+            ],
+          }
+        : undefined,
+    )
+    const table = await accountHistory(broker, { type: 'transactions', page_offset: 0, limit: 25 })
+    expect(table).toContain('-1.25')
   })
 
   it('preserves full transaction descriptions without truncating', async () => {
@@ -226,6 +257,44 @@ describe('watchlists', () => {
     expect(client.calls.at(-1)).toMatchObject({ method: 'POST', path: '/watchlists' })
   })
 
+  it('deduplicates watchlist adds and reports actual removals without no-op PUTs', async () => {
+    const { broker, client } = fakeBroker((call) => {
+      if (call.path === '/watchlists' && call.method === 'GET') return { items: [tech] }
+      if (call.path === '/watchlists/tech' && call.method === 'GET') return tech
+      if (call.method === 'PUT') return {}
+      return undefined
+    })
+    const duplicate = await manageWatchlist(broker, {
+      action: 'add',
+      watchlist_type: 'private',
+      name: 'tech',
+      symbols: [{ symbol: 'TSLA', instrument_type: 'Equity' }],
+    })
+    expect(duplicate).toEqual({ status: 'added', name: 'tech', symbols_added: 0 })
+    expect(client.calls.some((call) => call.method === 'PUT')).toBe(false)
+
+    const missingRemove = await manageWatchlist(broker, {
+      action: 'remove',
+      watchlist_type: 'private',
+      name: 'tech',
+      symbols: [{ symbol: 'AMD', instrument_type: 'Equity' }],
+    })
+    expect(missingRemove).toEqual({ status: 'removed', name: 'tech', symbols_removed: 0 })
+    expect(client.calls.some((call) => call.method === 'PUT')).toBe(false)
+
+    const partialRemove = await manageWatchlist(broker, {
+      action: 'remove',
+      watchlist_type: 'private',
+      name: 'tech',
+      symbols: [
+        { symbol: 'TSLA', instrument_type: 'Equity' },
+        { symbol: 'AMD', instrument_type: 'Equity' },
+      ],
+    })
+    expect(partialRemove).toEqual({ status: 'removed', name: 'tech', symbols_removed: 1 })
+    expect(client.calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
+  })
+
   it('refuses to change a public watchlist', () => {
     expect(WatchlistInput.safeParse({ action: 'delete', watchlist_type: 'public', name: 'x' }).error?.issues[0]?.message).toBe(
       "action='delete' is supported only for private watchlists",
@@ -265,5 +334,46 @@ describe('market status', () => {
     const status = await marketStatus(broker, { exchanges: ['Equity'] }, new Date('2026-12-26T02:00:00Z'))
     expect(status.current_time_nyc).toBe('2026-12-25T21:00:00-05:00')
     expect(status.exchanges).toEqual([{ exchange: 'Equity', status: 'Closed', is_holiday: true }])
+  })
+
+  it('scopes equity holiday flags to Equity, keeps is_half_day while open, and ignores unparseable next_open', async () => {
+    const { broker, client } = fakeBroker((call) => {
+      if (call.path === '/market-time/sessions/current') {
+        const asked = call.query?.['instrument-collections[]'] as string[]
+        if (asked.includes('Equity')) {
+          return {
+            items: [
+              { 'instrument-collection': 'Equity', state: 'Open', 'close-at': '2026-11-27T18:00:00Z' },
+              { 'instrument-collection': 'CME', state: 'Extended', 'next-session': { 'open-at': 'not-a-date' } },
+            ],
+          }
+        }
+        return { items: [{ 'instrument-collection': 'CME', state: 'Closed' }] }
+      }
+      if (call.path === '/market-time/equities/holidays') return { 'market-holidays': [], 'market-half-days': ['2026-11-27'] }
+      return undefined
+    })
+
+    const cmeOnly = await marketStatus(broker, { exchanges: ['CME'] }, new Date('2026-11-27T15:00:00Z'))
+    expect(cmeOnly.exchanges).toEqual([{ exchange: 'CME', status: 'Closed' }])
+    expect(client.calls.some((call) => call.path === '/market-time/equities/holidays')).toBe(false)
+
+    const mixed = await marketStatus(broker, { exchanges: ['Equity', 'CME'] }, new Date('2026-11-27T15:00:00Z'))
+    expect(mixed.exchanges).toEqual([
+      { exchange: 'Equity', status: 'Open', close_at: '2026-11-27T18:00:00Z', is_half_day: true },
+      { exchange: 'CME', status: 'Extended', next_open: 'not-a-date' },
+    ])
+  })
+
+  it('invalidates a cached DXLink quote token only when it matches', async () => {
+    let minted = 0
+    const { broker } = fakeBroker((call) =>
+      call.path === '/api-quote-tokens' ? { token: `qt-${++minted}`, 'dxlink-url': 'wss://dxlink.example' } : undefined,
+    )
+    const first = await broker.quoteToken()
+    broker.invalidateQuoteToken('different-token')
+    expect((await broker.quoteToken()).token).toBe(first.token)
+    broker.invalidateQuoteToken(first.token)
+    expect((await broker.quoteToken()).token).toBe('qt-2')
   })
 })

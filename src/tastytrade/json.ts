@@ -58,10 +58,11 @@ export function jsonItems(data: JsonValue, label: string): JsonObject[] {
 
 /** Tastytrade sends money unsigned beside a `<field>-effect` of Debit or Credit. */
 export function signedField(row: JsonObject, field: string): string | undefined {
-  const value = jsonText(row[field])
-  if (value === undefined) return undefined
+  const value = jsonText(row[field])?.trim()
+  if (!value) return undefined
   if (row[`${field}-effect`] !== 'Debit') return value
-  return value.startsWith('-') ? value : `-${value}`
+  if (value.startsWith('-')) return value
+  return `-${value.startsWith('+') ? value.slice(1) : value}`
 }
 
 /** A broker `{code, message}` entry as "code: message" (either half alone when the other is absent). */
