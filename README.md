@@ -10,7 +10,7 @@ Written in TypeScript against the Tastytrade REST API and DXLink directly (no SD
 If you want tastytrade connected to Claude or Gemini (web and mobile) without creating OAuth apps or managing refresh tokens, use **[spicy.trade](https://spicy.trade)**. It wraps this client with live options chains, IV rank, catalysts, daily briefs, and server-side defined-risk order guards (tokens stay in your client or local OS keyring, never stored on our servers).
 
 - **1-click tastytrade OAuth (Claude & Gemini web/mobile):** add `https://spicy.trade/mcp/tastytrade` as a custom connector.
-- **Public market data / local CLI:**
+- **Public research, no account needed:**
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
@@ -18,7 +18,7 @@ codex mcp add spicytrade --url https://spicy.trade/mcp
 agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Free includes public market data and 1 brokerage account in read-only mode. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) unlocks multi-account / multi-broker MCP and guarded order execution (preview, place, cancel, reconcile). Local CLI setup: [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
+Free covers research with no account and, on your own tastytrade login, live quotes, chains, Greeks and guarded defined-risk orders for 1 brokerage account. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) emails you when something happens to a position you hold (a new SEC filing, a catalyst, a date you set, expiry), beside your own reason for holding it. It also adds multi-account and multi-broker access. Local CLI setup: [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
 
 > **v7 is a rewrite.** The Python package (`uvx tasty-agent`, 6.x) is replaced by the npm package, and the Modal deployment by Cloudflare Workers. Tool names are unchanged. What differs from 6.x:
 > - `get_quotes` no longer takes `timeout`: quotes come from REST market data, so they also answer outside market hours.
