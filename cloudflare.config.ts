@@ -11,7 +11,7 @@ export default defineConfig({
     observability: {
       enabled: true,
       redactQueryString: true,
-      traces: { enabled: true },
+      traces: { enabled: true, headSamplingRate: 0.1 },
     },
     exports: {
       BrokerGate: exports.durableObject({ storage: 'sqlite' }),
