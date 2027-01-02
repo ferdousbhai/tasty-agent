@@ -7,9 +7,9 @@ Written in TypeScript against the Tastytrade REST API and DXLink directly (no SD
 
 ## Hosted 1-click option: spicy.trade
 
-If you want tastytrade connected to Claude or Gemini (web and mobile) without creating OAuth apps or managing refresh tokens, use **[spicy.trade](https://spicy.trade)**. It wraps this client with live options chains, IV rank, catalysts, daily briefs, and server-side defined-risk order guards (tokens stay in your client or local OS keyring, never stored on our servers).
+If you want tastytrade connected to Claude, ChatGPT, or Gemini (web and mobile) without creating OAuth apps or managing refresh tokens, use **[spicy.trade](https://spicy.trade)** (included in Pro with a 30-day free trial). It wraps this client with live options chains, IV rank, catalysts, daily briefs, and server-side defined-risk order guards (tokens stay in your client or local OS keyring, never stored on our servers).
 
-- **1-click tastytrade OAuth (Claude & Gemini web/mobile):** add `https://spicy.trade/mcp/tastytrade` as a custom connector.
+- **1-click tastytrade OAuth (Pro, Claude / ChatGPT / Gemini):** add `https://spicy.trade/mcp/tastytrade` as a custom connector.
 - **Public research, no account needed:**
 
 ```bash
@@ -18,7 +18,7 @@ codex mcp add spicytrade --url https://spicy.trade/mcp
 agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Free covers research with no account and, on your own tastytrade login, live quotes, chains, Greeks and guarded defined-risk orders for 1 brokerage account. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) emails you when something happens to a position you hold (a new SEC filing, a catalyst, a date you set, expiry), beside your own reason for holding it. It also adds multi-account and multi-broker access. Local CLI setup: [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
+Free covers public research with no account and 1 local read-only brokerage account via CLI. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 30-day free trial) unlocks hosted `/mcp/tastytrade`, guarded defined-risk orders, multi-account and multi-broker access, and email/agent alerts on positions you hold (new SEC filings, catalysts, dates, expiry, and EOD moves beside your reason for holding). Local CLI setup: [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
 
 > **v7 is a rewrite.** The Python package (`uvx tasty-agent`, 6.x) is replaced by the npm package, and the Modal deployment by Cloudflare Workers. Tool names are unchanged. What differs from 6.x:
 > - `get_quotes` no longer takes `timeout`: quotes come from REST market data, so they also answer outside market hours.
